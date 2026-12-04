@@ -1,59 +1,46 @@
 #!/usr/bin/env python3
-"""Publish the news-image-20261203 entry.
+"""make.fun entry point: news-image-20261203.
 
-The artwork ships in this repository as image.png. This program checks the
-file against its recorded size and SHA-256 digest, then copies it
-byte-for-byte to $MAKEFUN_OUTPUT_DIR/entry.png and reads the copy back to
-prove the write landed. Standard library only: no network, no third-party
-packages, nothing but the image this repository holds.
+Copies the stored page image (image.png, kept beside this file) into the
+grader output directory as entry.png. The copy is guarded by a SHA-256
+integrity check: the stored image must match the expected digest before
+the copy, and the written entry is hashed again afterwards. Stdlib only.
 """
-
 import hashlib
 import os
+import shutil
 import sys
 
-IMAGE = "image.png"
-EXPECTED_SIZE = 220021
-EXPECTED_SHA256 = "137e82751be57f42cb9b9195677d0f40278dfd1bf30ed10553da7be012bf9792"
+EXPECTED_SHA256 = "ded1647e07ef2cbb8d650a72b649d930cc60f7c86d97435a728ec02d0b96cafe"
 
 
-def fail(message):
-    print(f"error: {message}", file=sys.stderr)
-    return 1
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
-    source = os.path.join(here, IMAGE)
-    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR")
-    if not out_dir:
-        return fail("MAKEFUN_OUTPUT_DIR is not set")
-    if os.path.exists(out_dir) and not os.path.isdir(out_dir):
-        return fail(f"MAKEFUN_OUTPUT_DIR {out_dir} is not a directory")
-
-    with open(source, "rb") as handle:
-        data = handle.read()
-
-    if len(data) != EXPECTED_SIZE:
-        return fail(f"image.png is {len(data)} bytes, expected {EXPECTED_SIZE}")
-
-    digest = hashlib.sha256(data).hexdigest()
-    if digest != EXPECTED_SHA256:
-        return fail(f"image.png sha256 {digest} does not match {EXPECTED_SHA256}")
-
+    src = os.path.join(here, "image.png")
+    if not os.path.isfile(src):
+        print("image.png not found beside main.py", file=sys.stderr)
+        return 1
+    if sha256_of(src) != EXPECTED_SHA256:
+        print("image.png failed its SHA-256 integrity check", file=sys.stderr)
+        return 1
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR", "/output")
     os.makedirs(out_dir, exist_ok=True)
-    dest = os.path.join(out_dir, "entry.png")
-    with open(dest, "wb") as handle:
-        handle.write(data)
-
-    with open(dest, "rb") as handle:
-        written = handle.read()
-    if written != data:
-        return fail("entry.png read-back does not match image.png")
-
-    print(f"wrote {dest} ({len(data)} bytes, sha256 {digest})")
+    dst = os.path.join(out_dir, "entry.png")
+    shutil.copyfile(src, dst)
+    if sha256_of(dst) != EXPECTED_SHA256:
+        print("entry.png failed read-back verification", file=sys.stderr)
+        return 1
+    print("entry.png written to", dst)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
